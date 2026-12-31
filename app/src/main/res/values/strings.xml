@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Avaz</string>
+    <string name="app_name_persian">آواز</string>
+    <string name="tts_engine_name">Avaz Offline Persian TTS</string>
+    <string name="tts_engine_subtitle">Local Formant Engine · Zero Network</string>
+
+    <!-- Navigation -->
+    <string name="nav_studio">Studio</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_engine">Engine</string>
+
+    <!-- Badges & status -->
+    <string name="badge_offline">OFFLINE</string>
+    <string name="badge_zero_net">0 KB NET</string>
+    <string name="status_ready">Ready</string>
+    <string name="status_synthesizing">Synthesizing…</string>
+    <string name="status_speaking">Speaking</string>
+    <string name="status_stopped">Stopped</string>
+    <string name="status_error">Error</string>
+
+    <!-- Studio -->
+    <string name="input_label_persian">متن فارسی برای تبدیل به گفتار</string>
+    <string name="input_placeholder_persian">اینجا متن فارسی بنویسید…</string>
+    <string name="action_speak">Speak</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_paste">Paste</string>
+    <string name="action_export_wav">Export WAV</string>
+    <string name="action_save_phrase">Save</string>
+    <string name="action_phonemes">Phonemes</string>
+    <string name="action_controls">Controls</string>
+    <string name="label_normalized">Normalized</string>
+    <string name="label_phoneme_stream">Phoneme Stream</string>
+    <string name="label_speed">Speed</string>
+    <string name="label_pitch">Pitch</string>
+    <string name="label_intonation">Intonation</string>
+    <string name="label_pause_scale">Pause</string>
+    <string name="label_voice">Voice</string>
+    <string name="label_quick_samples">Quick samples</string>
+
+    <!-- Library -->
+    <string name="library_title">Phrase Library</string>
+    <string name="library_subtitle">Saved offline on this device</string>
+    <string name="filter_all">All</string>
+    <string name="filter_favorites">Favorites</string>
+    <string name="filter_presets">Presets</string>
+    <string name="filter_history">History</string>
+    <string name="empty_library_title">No phrases here yet</string>
+    <string name="empty_library_hint">Speak any Persian text in Studio or tap Save to build your offline phrase library.</string>
+
+    <!-- Engine & Settings -->
+    <string name="engine_title">Engine &amp; Lexicon</string>
+    <string name="engine_diagnostics">Local Engine Diagnostics</string>
+    <string name="engine_no_internet_title">Offline Verified</string>
+    <string name="engine_no_internet_desc">No INTERNET permission declared in manifest. All synthesis runs locally on-device.</string>
+    <string name="engine_sample_rate">Sample Rate</string>
+    <string name="engine_low_latency">Ultra-Low Latency Mode</string>
+    <string name="engine_low_latency_desc">Minimizes AudioTrack buffer depth for instant speech onset</string>
+    <string name="engine_system_tts">Use as System TTS</string>
+    <string name="engine_system_tts_desc">Open Android TTS settings to select Avaz for accessibility &amp; apps</string>
+    <string name="engine_benchmark">Run Latency Benchmark</string>
+    <string name="engine_voices">Persian Voice Profiles</string>
+    <string name="engine_lexicon">Custom Pronunciation Lexicon</string>
+    <string name="engine_lexicon_hint">Override how words, names, or acronyms are pronounced locally</string>
+    <string name="action_add_entry">Add Entry</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="dialog_add_lexicon_title">Add Pronunciation Override</string>
+    <string name="field_word">Persian Word / Term</string>
+    <string name="field_phonemes">Phonemes (e.g. s a l a: m)</string>
+    <string name="field_notes">Note (optional)</string>
+
+    <!-- Accessibility -->
+    <string name="cd_speak_button">Synthesize and speak Persian text</string>
+    <string name="cd_stop_button">Stop speech playback</string>
+    <string name="cd_clear_text">Clear text input</string>
+    <string name="cd_paste_text">Paste text from clipboard</string>
+    <string name="cd_export_wav">Export synthesized speech as WAV file</string>
+    <string name="cd_save_phrase">Save phrase to local library</string>
+    <string name="cd_toggle_favorite">Toggle favorite</string>
+    <string name="cd_play_phrase">Play phrase</string>
+    <string name="cd_load_phrase">Load phrase into studio editor</string>
+    <string name="cd_delete_phrase">Delete phrase</string>
+    <string name="cd_delete_lexicon">Delete dictionary entry</string>
+    <string name="cd_test_voice">Preview voice profile</string>
+    <string name="cd_hero_banner">Decorative Persian geometric soundwave banner</string>
+    <string name="cd_waveform">Real-time synthesized audio waveform</string>
+</resources>

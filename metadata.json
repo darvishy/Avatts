@@ -1,0 +1,6 @@
+{
+  "name": "Avaz",
+  "description": "Offline, ultra-low-latency Persian (Farsi) text-to-speech engine with local formant synthesis, phoneme inspector, and custom lexicon.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
