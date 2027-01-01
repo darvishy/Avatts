@@ -116,7 +116,26 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
             echo "Generated fallback debug.keystore"
           fi
-          ls -la app/libs/ debug.keystore
+
+          # AI Studio GitHub sync may omit binary archives under app/libs/.
+          # Auto-fetch the official sherpa-onnx v1.13.8 AAR (with espeak-ng compiled in) when missing.
+          mkdir -p app/libs
+          AAR_PATH="app/libs/sherpa-onnx-1.13.8.aar"
+          if [ ! -s "$AAR_PATH" ] || [ "$(stat -c%s "$AAR_PATH")" -lt 5000000 ]; then
+            echo "app/libs/sherpa-onnx-1.13.8.aar not found in repo; downloading official v1.13.8 AAR..."
+            curl -fSL --retry 3 --retry-delay 3 \
+              "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-static-link-onnxruntime-1.13.8.aar" \
+              -o "$AAR_PATH" || \
+            curl -fSL --retry 3 --retry-delay 3 \
+              "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-1.13.8.aar" \
+              -o "$AAR_PATH" || \
+            curl -fSL --retry 3 --retry-delay 3 \
+              "https://huggingface.co/csukuangfj2/sherpa-onnx-libs/resolve/main/android/sherpa-onnx-static-link-onnxruntime-1.13.8.aar" \
+              -o "$AAR_PATH"
+            echo "Downloaded sherpa-onnx AAR successfully."
+          fi
+          ls -lh app/libs/ debug.keystore
+          ls -la app/src/main/assets/tts/models/ || echo "::warning::TTS model assets folder missing from repo"
 
       - name: Determine release version tag
         id: version

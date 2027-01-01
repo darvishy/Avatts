@@ -9,12 +9,19 @@
 شناسه برنامه:
   com.avatts.hufez
 
+معماری‌های پشتیبانی‌شده (Universal APK):
+  arm64-v8a, armeabi-v7a (32-bit ARM), x86 (32-bit x86), x86_64
+
 --------------------------------------------------------------------------------
 [۱] نحوه استفاده سریع (بدون تنظیم کلید انتشار)
 --------------------------------------------------------------------------------
 ۱. پروژه را با دکمه GitHub به مخزن گیت‌هاب خود منتقل (Push) کنید.
-۲. به محض ارسال یک تگ نسخه یا اجرای دستی Workflow در تب Actions:
-   - تست‌های واحد موتور فارسی اجرا می‌شوند.
+۲. در مخزن گیت‌هاب به مسیر زیر بروید و مجوز Write را فعال کنید:
+   Settings > Actions > General > Workflow permissions > Read and write permissions
+۳. در تب Actions > Build & Release Android APK > Run workflow:
+   - گزینه "Publish a GitHub Release" را فعال بگذارید.
+   - فایل app/libs/sherpa-onnx-1.13.8.aar در صورت نبودن در مخزن، به‌صورت خودکار
+     از نسخه رسمی k2-fsa/sherpa-onnx (v1.13.8) دانلود می‌شود.
    - اگر کلید Release هنوز اضافه نشده باشد، فایل APK قابل نصب (Debug-signed)
      به‌صورت خودکار ساخته شده و در بخش Artifacts و Releases قرار می‌گیرد.
 
@@ -42,6 +49,5 @@
   git push origin v1.0.0
 
 روش دوم (اجرای دستی):
-  در گیت‌هاب وارد تب Actions > Build & Release Android APK > Run workflow شوید،
-  گزینه "Publish a GitHub Release" را فعال بگذارید و نام تگ (مثلاً v1.0.0) را وارد کنید.
+  Actions > Build & Release Android APK > Run workflow > تیک Publish a GitHub Release
 ================================================================================
