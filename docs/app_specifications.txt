@@ -8,7 +8,7 @@
 نام برنامه (انگلیسی):       Avaz
 نام برنامه (فارسی):         آواز
 عنوان موتور TTS سیستم:      Avaz Offline Persian TTS
-شناسه بسته (Application ID): com.avaztts.hufez
+شناسه بسته (Application ID): com.avatts.hufez
 فضای نام (Namespace):       com.example
 نسخه (Version Name):        1.0
 کد نسخه (Version Code):     1

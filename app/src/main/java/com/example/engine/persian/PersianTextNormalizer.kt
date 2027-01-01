@@ -49,12 +49,46 @@ object PersianTextNormalizer {
     )
 
     private val NUMBER_REGEX = Regex("""(-?\d+)(?:\.(\d+))?""")
+    private val TIME_REGEX = Regex("""\b(\d{1,2}):(\d{2})\b""")
 
-    fun normalize(input: String, keepDiacritics: Boolean = false): String {
+    fun normalize(
+        input: String,
+        keepDiacritics: Boolean = false,
+        naturalSpeech: Boolean = false
+    ): String {
         if (input.isBlank()) return ""
 
-        val sb = StringBuilder(input.length + 16)
-        for (ch in input) {
+        // Convert Persian/Arabic digits first when expanding HH:MM naturally
+        val preProcessed = if (naturalSpeech) {
+            val digitUnified = buildString(input.length) {
+                for (ch in input) {
+                    when (ch) {
+                        in '۰'..'۹' -> append('0' + (ch - '۰'))
+                        in '٠'..'٩' -> append('0' + (ch - '٠'))
+                        else -> append(ch)
+                    }
+                }
+            }
+            TIME_REGEX.replace(digitUnified) { m ->
+                val h = m.groupValues[1].toIntOrNull()
+                val min = m.groupValues[2].toIntOrNull()
+                if (h != null && min != null && h in 0..23 && min in 0..59) {
+                    val hWord = convertNumberToPersian(h.toLong())
+                    if (min == 0) {
+                        " $hWord "
+                    } else {
+                        " $hWord و ${convertNumberToPersian(min.toLong())} دقیقه "
+                    }
+                } else {
+                    m.value
+                }
+            }
+        } else {
+            input
+        }
+
+        val sb = StringBuilder(preProcessed.length + 16)
+        for (ch in preProcessed) {
             when (ch) {
                 // Unify Arabic Yeh forms to Persian Yeh
                 'ي', 'ى', 'ۍ', 'ې' -> sb.append('ی')
@@ -77,6 +111,7 @@ object PersianTextNormalizer {
                 '?' -> sb.append("؟ ")
                 '!' -> sb.append("! ")
                 '«', '»', '"', '“', '”' -> sb.append(' ')
+                '—', '–' -> sb.append("، ")
                 '٪', '%' -> sb.append(" درصد ")
                 '+' -> sb.append(" به علاوه ")
                 '=' -> sb.append(" مساوی ")

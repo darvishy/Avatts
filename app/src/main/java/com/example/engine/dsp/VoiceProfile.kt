@@ -1,94 +1,102 @@
 package com.example.engine.dsp
 
 /**
- * Calibrated acoustic voice presets for the local Persian formant synthesizer.
+ * Real neural Persian (fa-IR) Piper VITS INT8 voice models bundled locally for offline synthesis.
+ * Each profile points to a distinct trained ONNX acoustic model sharing one lean espeak-ng-data directory.
  */
 data class VoiceProfile(
     val id: String,
     val nameEn: String,
     val nameFa: String,
     val description: String,
-    val baseF0Hz: Float,          // Fundamental pitch frequency
-    val formantScale: Float,      // Vocal tract length scaling (lower = deeper, higher = brighter)
-    val breathiness: Float,       // Subtle glottal aspiration noise [0..0.18]
-    val brightness: Float,        // High-frequency tilt [0.6..1.3]
-    val speakingRateBias: Float   // Relative default tempo
+    val modelDir: String,
+    val onnxFileName: String,
+    val sampleRate: Int = 22050,
+    val noiseScale: Float = 0.667f,
+    val noiseScaleW: Float = 0.8f,
+    val speakingRateBias: Float = 1.0f,
+    val modelSizeMb: Float = 17.7f
 )
 
 object PersianVoices {
-    val KAVEH = VoiceProfile(
-        id = "kaveh",
-        nameEn = "Kaveh",
-        nameFa = "کاوه",
-        description = "Deep, resonant male voice",
-        baseF0Hz = 112f,
-        formantScale = 0.94f,
-        breathiness = 0.03f,
-        brightness = 0.88f,
-        speakingRateBias = 0.96f
+    val AMIR = VoiceProfile(
+        id = "amir",
+        nameEn = "Amir",
+        nameFa = "امیر",
+        description = "Clear natural Persian narrator · Neural INT8",
+        modelDir = "amir",
+        onnxFileName = "fa_IR-amir-medium.onnx",
+        sampleRate = 22050,
+        noiseScale = 0.72f,
+        noiseScaleW = 0.85f,
+        speakingRateBias = 0.96f,
+        modelSizeMb = 17.7f
     )
 
-    val DARA = VoiceProfile(
-        id = "dara",
-        nameEn = "Dara",
-        nameFa = "دارا",
-        description = "Warm, balanced narrator",
-        baseF0Hz = 128f,
-        formantScale = 1.00f,
-        breathiness = 0.04f,
-        brightness = 1.00f,
-        speakingRateBias = 1.00f
+    val GYRO = VoiceProfile(
+        id = "gyro",
+        nameEn = "Gyro",
+        nameFa = "جایرو",
+        description = "Distinct warm Persian male voice · Neural INT8",
+        modelDir = "gyro",
+        onnxFileName = "fa_IR-gyro-medium.onnx",
+        sampleRate = 22050,
+        noiseScale = 0.70f,
+        noiseScaleW = 0.84f,
+        speakingRateBias = 0.97f,
+        modelSizeMb = 17.5f
     )
 
-    val SARA = VoiceProfile(
-        id = "sara",
-        nameEn = "Sara",
-        nameFa = "سارا",
-        description = "Clear, articulate female voice",
-        baseF0Hz = 212f,
-        formantScale = 1.15f,
-        breathiness = 0.055f,
-        brightness = 1.12f,
-        speakingRateBias = 1.02f
+    val GANJI_ADABI = VoiceProfile(
+        id = "ganji_adabi",
+        nameEn = "Ganji Literary",
+        nameFa = "گنجی ادبی",
+        description = "Formal & literary Persian voice · Neural INT8",
+        modelDir = "ganji_adabi",
+        onnxFileName = "fa_IR-ganji_adabi-medium.onnx",
+        sampleRate = 22050,
+        noiseScale = 0.74f,
+        noiseScaleW = 0.86f,
+        speakingRateBias = 0.94f,
+        modelSizeMb = 17.7f
     )
 
-    val NEGIN = VoiceProfile(
-        id = "negin",
-        nameEn = "Negin",
-        nameFa = "نگین",
-        description = "Soft, gentle storytelling tone",
-        baseF0Hz = 228f,
-        formantScale = 1.18f,
-        breathiness = 0.085f,
-        brightness = 0.98f,
-        speakingRateBias = 0.94f
+    val GANJI = VoiceProfile(
+        id = "ganji",
+        nameEn = "Ganji",
+        nameFa = "گنجی",
+        description = "Smooth conversational Persian · Neural INT8",
+        modelDir = "ganji",
+        onnxFileName = "fa_IR-ganji-medium.onnx",
+        sampleRate = 22050,
+        noiseScale = 0.72f,
+        noiseScaleW = 0.85f,
+        speakingRateBias = 0.97f,
+        modelSizeMb = 17.7f
     )
 
-    val AVAZ = VoiceProfile(
-        id = "avaz",
-        nameEn = "Avaz Studio",
-        nameFa = "آواز",
-        description = "Crisp low-latency announcer",
-        baseF0Hz = 148f,
-        formantScale = 1.04f,
-        breathiness = 0.025f,
-        brightness = 1.18f,
-        speakingRateBias = 1.06f
-    )
+    val DEFAULT: VoiceProfile = AMIR
 
-    val ALL: List<VoiceProfile> = listOf(DARA, SARA, KAVEH, NEGIN, AVAZ)
+    val ALL: List<VoiceProfile> = listOf(AMIR, GYRO, GANJI_ADABI, GANJI)
 
-    fun byId(id: String): VoiceProfile = ALL.firstOrNull { it.id == id } ?: DARA
+    fun byId(id: String): VoiceProfile = when (id) {
+        AMIR.id, "dara", "avaz" -> AMIR
+        GYRO.id, "kaveh" -> GYRO
+        GANJI_ADABI.id, "sara" -> GANJI_ADABI
+        GANJI.id, "negin" -> GANJI
+        else -> ALL.firstOrNull { it.id == id } ?: DEFAULT
+    }
 }
 
 data class SynthesisConfig(
-    val voice: VoiceProfile = PersianVoices.DARA,
+    val voice: VoiceProfile = PersianVoices.DEFAULT,
     val speed: Float = 1.0f,           // 0.6x .. 1.8x
-    val pitchMultiplier: Float = 1.0f, // 0.75x .. 1.35x
-    val intonationDepth: Float = 1.0f, // 0.0 .. 1.6
-    val pauseScale: Float = 1.0f,      // 0.4 .. 1.8
-    val sampleRate: Int = 22050,       // 16000 / 22050 / 24000
-    val lowLatencyMode: Boolean = true
+    val pitchMultiplier: Float = 1.0f, // 0.75x .. 1.35x (via AudioTrack PlaybackParams)
+    val intonationDepth: Float = 1.0f, // 0.0 .. 1.6 (maps gently to VITS noiseScale)
+    val pauseScale: Float = 1.0f,      // 0.4 .. 1.8 (maps to Sherpa silenceScale)
+    val sampleRate: Int = 22050,       // Native model rate (22050 Hz)
+    val lowLatencyMode: Boolean = true,
+    val naturalEnhancement: Boolean = true
 )
 
 data class SynthesisMetrics(

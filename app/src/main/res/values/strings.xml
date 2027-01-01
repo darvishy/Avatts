@@ -3,7 +3,7 @@
     <string name="app_name">Avaz</string>
     <string name="app_name_persian">آواز</string>
     <string name="tts_engine_name">Avaz Offline Persian TTS</string>
-    <string name="tts_engine_subtitle">Local Formant Engine · Zero Network</string>
+    <string name="tts_engine_subtitle">Neural Piper VITS · Zero Network</string>
 
     <!-- Navigation -->
     <string name="nav_studio">Studio</string>
@@ -14,6 +14,7 @@
     <string name="badge_offline">OFFLINE</string>
     <string name="badge_zero_net">0 KB NET</string>
     <string name="status_ready">Ready</string>
+    <string name="status_preparing">Loading model…</string>
     <string name="status_synthesizing">Synthesizing…</string>
     <string name="status_speaking">Speaking</string>
     <string name="status_stopped">Stopped</string>
@@ -31,6 +32,7 @@
     <string name="action_phonemes">Phonemes</string>
     <string name="action_controls">Controls</string>
     <string name="label_normalized">Normalized</string>
+    <string name="label_vocalized_preview">Vocalized &amp; Ezāfe</string>
     <string name="label_phoneme_stream">Phoneme Stream</string>
     <string name="label_speed">Speed</string>
     <string name="label_pitch">Pitch</string>
@@ -57,6 +59,8 @@
     <string name="engine_sample_rate">Sample Rate</string>
     <string name="engine_low_latency">Ultra-Low Latency Mode</string>
     <string name="engine_low_latency_desc">Minimizes AudioTrack buffer depth for instant speech onset</string>
+    <string name="engine_natural_prosody">Natural Persian Prosody &amp; Warmth</string>
+    <string name="engine_natural_prosody_desc">Detects ezāfe &amp; harakat, adds breath pauses, and applies broadcast EQ warmth</string>
     <string name="engine_system_tts">Use as System TTS</string>
     <string name="engine_system_tts_desc">Open Android TTS settings to select Avaz for accessibility &amp; apps</string>
     <string name="engine_benchmark">Run Latency Benchmark</string>
@@ -87,4 +91,14 @@
     <string name="cd_test_voice">Preview voice profile</string>
     <string name="cd_hero_banner">Decorative Persian geometric soundwave banner</string>
     <string name="cd_waveform">Real-time synthesized audio waveform</string>
+
+    <!-- About -->
+    <string name="about_title">درباره نرم‌افزار</string>
+    <string name="about_subtitle">آواز (Avaz TTS) — موتور آفلاین تبدیل متن به گفتار فارسی</string>
+    <string name="about_description">این نرم‌افزار با توجه به فقدان یک ابزار بومی، باکیفیت و کاملاً آفلاین برای تبدیل متن به گفتار فارسی و با درک ضرورت وجودی آن برای کاربران فارسی‌زبان، استفاده‌ی روزمره، دسترس‌پذیری و شرایط بدون دسترسی به اینترنت طراحی و توسعه یافته است تا صدای فارسی همیشه، سریع و مستقل روی دستگاه شما در دسترس باشد.</string>
+    <string name="about_developer_label">طراح و برنامه‌نویس</string>
+    <string name="about_developer_name">حافظ درویشی</string>
+    <string name="about_email_label">ایمیل ارتباطی</string>
+    <string name="about_email_address">hafezd7@gmail.com</string>
+    <string name="cd_send_email">ارسال ایمیل به طراح و برنامه‌نویس</string>
 </resources>

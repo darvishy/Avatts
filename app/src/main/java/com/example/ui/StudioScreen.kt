@@ -75,6 +75,7 @@ import java.util.Locale
 fun StudioScreen(
     inputText: String,
     g2p: G2PResult,
+    preparedPreview: String,
     config: SynthesisConfig,
     audioState: AudioEngineState,
     showPhonemes: Boolean,
@@ -95,7 +96,8 @@ fun StudioScreen(
 ) {
     val clipboard = LocalClipboardManager.current
     val isSpeaking = audioState.playbackState == PlaybackState.SPEAKING ||
-        audioState.playbackState == PlaybackState.SYNTHESIZING
+        audioState.playbackState == PlaybackState.SYNTHESIZING ||
+        audioState.playbackState == PlaybackState.PREPARING
 
     Column(
         modifier = modifier
@@ -114,9 +116,28 @@ fun StudioScreen(
 
             LiveWaveformVisualizer(
                 audioState = audioState,
-                sampleRate = config.sampleRate,
+                sampleRate = if (audioState.metrics.sampleRate > 0) audioState.metrics.sampleRate else config.voice.sampleRate,
                 phonemeCount = g2p.tokens.size
             )
+
+            val err = audioState.errorMessage
+            if (audioState.playbackState == PlaybackState.ERROR && !err.isNullOrBlank()) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("error_banner"),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
+                ) {
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+            }
 
             // Quick Persian sample chips
             LazyRow(
@@ -293,13 +314,16 @@ fun StudioScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = stringResource(R.string.label_normalized).uppercase(),
+                                text = stringResource(
+                                    if (config.naturalEnhancement) R.string.label_vocalized_preview
+                                    else R.string.label_normalized
+                                ).uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                 Text(
-                                    text = g2p.normalizedText.ifEmpty { "—" },
+                                    text = (if (config.naturalEnhancement) preparedPreview else g2p.normalizedText).ifEmpty { "—" },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.fillMaxWidth()

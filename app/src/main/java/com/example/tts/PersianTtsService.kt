@@ -6,23 +6,31 @@ import android.speech.tts.SynthesisRequest
 import android.speech.tts.TextToSpeech
 import android.speech.tts.TextToSpeechService
 import com.example.AvazApplication
-import com.example.engine.dsp.PersianFormantSynthesizer
 import com.example.engine.dsp.PersianVoices
 import com.example.engine.dsp.SynthesisConfig
-import com.example.engine.persian.PersianG2P
+import com.example.engine.neural.NeuralPersianTtsEngine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Real Android System TextToSpeechService backed by the built-in offline Persian
- * formant synthesizer. Allows other apps & TalkBack to speak Persian with zero internet.
+ * Android System TextToSpeechService backed by the bundled offline neural Persian
+ * Piper VITS INT8 engine via Sherpa-ONNX. Zero internet permission required.
  */
 class PersianTtsService : TextToSpeechService() {
 
-    private val synthesizer = PersianFormantSynthesizer()
     private val stopped = AtomicBoolean(false)
+    private var localFallbackEngine: NeuralPersianTtsEngine? = null
+
+    private fun getEngine(): NeuralPersianTtsEngine {
+        val app = application as? AvazApplication
+        if (app != null) return app.container.neuralEngine
+        return localFallbackEngine ?: NeuralPersianTtsEngine(applicationContext).also {
+            localFallbackEngine = it
+        }
+    }
 
     override fun onIsLanguageAvailable(lang: String?, country: String?, variant: String?): Int {
         val l = lang?.lowercase().orEmpty()
@@ -56,46 +64,71 @@ class PersianTtsService : TextToSpeechService() {
         }
 
         stopped.set(false)
-        val sampleRate = 22050
-        callback.start(sampleRate, AudioFormat.ENCODING_PCM_16BIT, 1)
-
         val app = application as? AvazApplication
-        val customLexicon = if (app != null) {
-            runBlocking { app.container.repository.getLexiconSnapshotMap() }
-        } else emptyMap()
+        val savedConfig = try {
+            app?.let { runBlocking { it.container.repository.config.first() } }
+        } catch (_: Exception) {
+            null
+        }
+
+        val customLexicon = try {
+            app?.let { runBlocking { it.container.repository.getLexiconSnapshotMap() } } ?: emptyMap()
+        } catch (_: Exception) {
+            emptyMap()
+        }
 
         val speechRate = (request.speechRate / 100f).coerceIn(0.6f, 1.8f)
-        val pitch = (request.pitch / 100f).coerceIn(0.75f, 1.35f)
-        val config = SynthesisConfig(
-            voice = PersianVoices.DARA,
+        val config = (savedConfig ?: SynthesisConfig(voice = PersianVoices.DEFAULT)).copy(
             speed = speechRate,
-            pitchMultiplier = pitch,
-            sampleRate = sampleRate,
             lowLatencyMode = true
         )
 
-        val g2p = PersianG2P.convert(text, customLexicon)
+        var started = false
         val maxBuf = callback.maxBufferSize.coerceAtLeast(1024)
 
-        synthesizer.synthesizeStreaming(
-            tokens = g2p.tokens,
-            config = config,
-            isCancelled = { stopped.get() }
-        ) { chunk ->
-            if (stopped.get()) return@synthesizeStreaming
-            val bytes = ByteArray(chunk.samples.size * 2)
-            ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(chunk.samples)
-            var offset = 0
-            while (offset < bytes.size && !stopped.get()) {
-                val len = (bytes.size - offset).coerceAtMost(maxBuf)
-                val written = callback.audioAvailable(bytes, offset, len)
-                if (written == TextToSpeech.ERROR) {
-                    stopped.set(true)
-                    break
+        try {
+            runBlocking {
+                getEngine().synthesizeStreaming(
+                    text = text,
+                    config = config,
+                    customLexicon = customLexicon,
+                    isCancelled = { stopped.get() }
+                ) { pcmSamples, sampleRate, _ ->
+                    if (stopped.get()) return@synthesizeStreaming
+                    if (!started) {
+                        callback.start(sampleRate, AudioFormat.ENCODING_PCM_16BIT, 1)
+                        started = true
+                    }
+                    val bytes = ByteArray(pcmSamples.size * 2)
+                    ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(pcmSamples)
+                    var offset = 0
+                    while (offset < bytes.size && !stopped.get()) {
+                        val len = (bytes.size - offset).coerceAtMost(maxBuf)
+                        val written = callback.audioAvailable(bytes, offset, len)
+                        if (written == TextToSpeech.ERROR) {
+                            stopped.set(true)
+                            break
+                        }
+                        offset += len
+                    }
                 }
-                offset += len
+            }
+        } catch (_: Throwable) {
+            if (!started) {
+                callback.error()
+                return
             }
         }
+
+        if (!started) {
+            callback.start(config.voice.sampleRate, AudioFormat.ENCODING_PCM_16BIT, 1)
+        }
         callback.done()
+    }
+
+    override fun onDestroy() {
+        localFallbackEngine?.releaseBlocking()
+        localFallbackEngine = null
+        super.onDestroy()
     }
 }

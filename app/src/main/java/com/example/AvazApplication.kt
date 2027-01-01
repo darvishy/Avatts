@@ -5,6 +5,7 @@ import com.example.data.AppDatabase
 import com.example.data.AvazRepository
 import com.example.data.EnginePreferences
 import com.example.engine.dsp.LowLatencyAudioPlayer
+import com.example.engine.neural.NeuralPersianTtsEngine
 
 class AppContainer(application: Application) {
     private val database: AppDatabase = AppDatabase.getInstance(application)
@@ -14,7 +15,8 @@ class AppContainer(application: Application) {
         lexiconDao = database.lexiconDao(),
         preferences = preferences
     )
-    val audioPlayer: LowLatencyAudioPlayer = LowLatencyAudioPlayer()
+    val neuralEngine: NeuralPersianTtsEngine = NeuralPersianTtsEngine(application.applicationContext)
+    val audioPlayer: LowLatencyAudioPlayer = LowLatencyAudioPlayer(neuralEngine)
 }
 
 class AvazApplication : Application() {

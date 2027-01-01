@@ -77,6 +77,7 @@ fun AvazApp(viewModel: AvazViewModel) {
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val inputText by viewModel.inputText.collectAsStateWithLifecycle()
     val liveG2P by viewModel.liveG2P.collectAsStateWithLifecycle()
+    val preparedPreview by viewModel.preparedPreview.collectAsStateWithLifecycle()
     val config by viewModel.config.collectAsStateWithLifecycle()
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
     val showPhonemes by viewModel.showPhonemeInspector.collectAsStateWithLifecycle()
@@ -178,6 +179,7 @@ fun AvazApp(viewModel: AvazViewModel) {
                         AvazTab.STUDIO -> StudioScreen(
                             inputText = inputText,
                             g2p = liveG2P,
+                            preparedPreview = preparedPreview,
                             config = config,
                             audioState = audioState,
                             showPhonemes = showPhonemes,
@@ -216,6 +218,7 @@ fun AvazApp(viewModel: AvazViewModel) {
                             benchmarkResult = benchmarkResult,
                             onSelectSampleRate = viewModel::updateSampleRate,
                             onToggleLowLatency = viewModel::updateLowLatency,
+                            onToggleNaturalEnhancement = viewModel::updateNaturalEnhancement,
                             onRunBenchmark = viewModel::runBenchmark,
                             onPreviewVoice = viewModel::previewVoice,
                             onAddLexicon = viewModel::addLexiconEntry,

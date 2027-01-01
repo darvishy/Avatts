@@ -397,7 +397,24 @@ object PersianLexicon {
         "کاوه" to "k a: v e",
         "دارا" to "d a: r a:",
         "سارا" to "s a: r a:",
-        "نگین" to "n e g i n"
+        "نگین" to "n e g i n",
+        "چطوره" to "ch e t o r e",
+        "می‌خواهید" to "m i kh a: h i d",
+        "میخواهید" to "m i kh a: h i d",
+        "انجام" to "a n j a: m",
+        "دهید" to "d a h i d",
+        "کاملاً" to "k a: m e l a n",
+        "کاملا" to "k a: m e l a n",
+        "هست؟" to "h a s t",
+        "دما" to "d a m a:",
+        "جلسه" to "j a l a s e",
+        "آماده" to "a: m a: d e",
+        "باشید" to "b a: sh i d",
+        "خودرو" to "kh o d r ow",
+        "سلامت" to "s a l a: m a t",
+        "موفق" to "m o v a f f a q",
+        "تشکر" to "t a sh a k k o r",
+        "بسیار" to "b e s y a: r"
     )
 
     fun lookup(word: String): List<PhonemeId>? {

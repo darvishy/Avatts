@@ -3,7 +3,10 @@ package com.example.engine.dsp
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.PlaybackParams
 import android.os.Build
+import android.util.Log
+import com.example.engine.neural.NeuralPersianTtsEngine
 import com.example.engine.persian.G2PResult
 import com.example.engine.persian.PersianG2P
 import kotlinx.coroutines.CancellationException
@@ -16,9 +19,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 
 enum class PlaybackState {
     IDLE,
+    PREPARING,
     SYNTHESIZING,
     SPEAKING,
     STOPPED,
@@ -60,20 +65,32 @@ data class AudioEngineState(
 }
 
 /**
- * Low-latency streaming AudioTrack player wrapped around [PersianFormantSynthesizer].
- * Supports instant stop/barge-in, live waveform amplitude envelopes, and real latency telemetry.
+ * Low-latency streaming AudioTrack player wrapped around [NeuralPersianTtsEngine] (Sherpa-ONNX
+ * + bundled INT8 Piper VITS Persian models). Supports sentence-level streaming, instant stop,
+ * pitch adjustment via native PlaybackParams, live RMS waveform envelopes, and real telemetry.
  */
-class LowLatencyAudioPlayer {
-
-    private val synthesizer = PersianFormantSynthesizer()
+class LowLatencyAudioPlayer(
+    private val neuralEngine: NeuralPersianTtsEngine
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var playbackJob: Job? = null
     private val cancelFlag = AtomicBoolean(false)
+
     @Volatile
     private var activeTrack: AudioTrack? = null
 
     private val _state = MutableStateFlow(AudioEngineState())
     val state: StateFlow<AudioEngineState> = _state.asStateFlow()
+
+    fun prewarm(voice: VoiceProfile = PersianVoices.DEFAULT) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                neuralEngine.prewarm(voice)
+            } catch (_: Exception) {
+                // Will retry on first Speak tap and report error if needed
+            }
+        }
+    }
 
     fun speak(
         text: String,
@@ -85,39 +102,52 @@ class LowLatencyAudioPlayer {
         if (text.isBlank()) return
 
         cancelFlag.set(false)
+        val nativeRate = config.voice.sampleRate
         _state.value = AudioEngineState(
             playbackState = PlaybackState.SYNTHESIZING,
-            metrics = SynthesisMetrics(sampleRate = config.sampleRate)
+            metrics = SynthesisMetrics(sampleRate = nativeRate)
         )
 
         playbackJob = scope.launch {
             try {
-                val g2pStartNs = System.nanoTime()
+                val startNs = System.nanoTime()
                 val g2p = PersianG2P.convert(text, customLexicon)
-                val g2pMs = ((System.nanoTime() - g2pStartNs) / 1_000_000L).coerceAtLeast(0L)
-
-                if (g2p.tokens.isEmpty()) {
-                    _state.value = AudioEngineState(playbackState = PlaybackState.IDLE)
-                    return@launch
-                }
-
-                val track = buildLowLatencyTrack(config.sampleRate, config.lowLatencyMode)
-                activeTrack = track
-                track.play()
 
                 val rollingBars = FloatArray(AudioEngineState.WAVEFORM_BAR_COUNT)
                 var barCursor = 0
                 var firstAudioReported = false
+                var track: AudioTrack? = null
+                var trackSampleRate = 0
 
-                val metrics = synthesizer.synthesizeStreaming(
-                    tokens = g2p.tokens,
+                val metrics = neuralEngine.synthesizeStreaming(
+                    text = text,
                     config = config,
-                    isCancelled = { cancelFlag.get() }
-                ) { chunk ->
+                    customLexicon = customLexicon,
+                    isCancelled = { cancelFlag.get() },
+                    onPreparingModel = { preparing ->
+                        if (preparing && !cancelFlag.get()) {
+                            _state.value = _state.value.copy(playbackState = PlaybackState.PREPARING)
+                        } else if (!cancelFlag.get() && !firstAudioReported) {
+                            _state.value = _state.value.copy(playbackState = PlaybackState.SYNTHESIZING)
+                        }
+                    }
+                ) { pcmSamples, sampleRate, rms ->
                     if (cancelFlag.get()) return@synthesizeStreaming
 
-                    // Shift rolling RMS waveform envelope for smooth live visualizer
-                    rollingBars[barCursor % rollingBars.size] = chunk.rmsEnergy
+                    if (track == null || trackSampleRate != sampleRate) {
+                        track?.let { releaseTrack(it) }
+                        track = buildLowLatencyTrack(
+                            sampleRate = sampleRate,
+                            lowLatency = config.lowLatencyMode,
+                            pitchMultiplier = config.pitchMultiplier
+                        )
+                        trackSampleRate = sampleRate
+                        activeTrack = track
+                        track?.play()
+                    }
+
+                    // Update rolling RMS waveform bars for smooth live visualizer
+                    rollingBars[barCursor % rollingBars.size] = rms
                     barCursor++
                     val ordered = FloatArray(rollingBars.size)
                     for (i in ordered.indices) {
@@ -126,39 +156,39 @@ class LowLatencyAudioPlayer {
 
                     if (!firstAudioReported) {
                         firstAudioReported = true
-                        val endToEndTtfa = ((System.nanoTime() - g2pStartNs) / 1_000_000L).coerceAtLeast(1L)
+                        val endToEndTtfa = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
                         _state.value = _state.value.copy(
                             playbackState = PlaybackState.SPEAKING,
                             metrics = _state.value.metrics.copy(
                                 ttfaMs = endToEndTtfa,
-                                sampleRate = config.sampleRate,
+                                sampleRate = sampleRate,
                                 phonemeCount = g2p.tokens.size
                             ),
-                            waveformBars = ordered,
-                            activeWordIndex = chunk.wordIndex,
-                            activePhonemeIndex = chunk.phonemeIndex
+                            waveformBars = ordered
                         )
                     } else {
-                        _state.value = _state.value.copy(
-                            waveformBars = ordered,
-                            activeWordIndex = chunk.wordIndex,
-                            activePhonemeIndex = chunk.phonemeIndex
-                        )
+                        _state.value = _state.value.copy(waveformBars = ordered)
                     }
 
-                    try {
-                        track.write(chunk.samples, 0, chunk.samples.size)
-                    } catch (_: IllegalStateException) {
+                    val written = try {
+                        track?.write(pcmSamples, 0, pcmSamples.size) ?: 0
+                    } catch (e: IllegalStateException) {
+                        Log.e("AvazAudioPlayer", "AudioTrack write failed", e)
+                        cancelFlag.set(true)
+                        -1
+                    }
+                    if (written < 0) {
+                        Log.e("AvazAudioPlayer", "AudioTrack write returned error code $written")
                         cancelFlag.set(true)
                     }
                 }
 
                 val combinedMetrics = metrics.copy(
-                    ttfaMs = if (_state.value.metrics.ttfaMs > 0L) _state.value.metrics.ttfaMs else metrics.ttfaMs + g2pMs,
-                    totalSynthMs = metrics.totalSynthMs + g2pMs
+                    ttfaMs = if (_state.value.metrics.ttfaMs > 0L) _state.value.metrics.ttfaMs else metrics.ttfaMs,
+                    phonemeCount = g2p.tokens.size
                 )
 
-                releaseTrack(track)
+                track?.let { releaseTrack(it) }
 
                 if (cancelFlag.get()) {
                     _state.value = AudioEngineState(
@@ -180,23 +210,38 @@ class LowLatencyAudioPlayer {
                     activeWordIndex = -1,
                     activePhonemeIndex = -1
                 )
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                Log.e("AvazAudioPlayer", "Neural synthesis playback failed", e)
                 releaseActiveTrack()
                 _state.value = AudioEngineState(
                     playbackState = PlaybackState.ERROR,
-                    errorMessage = e.message ?: "Local audio synthesis failed"
+                    errorMessage = e.message ?: "Local neural synthesis failed"
                 )
             }
         }
     }
 
-    fun synthesizeForExport(
+    suspend fun synthesizeForExport(
         text: String,
         config: SynthesisConfig,
         customLexicon: Map<String, String> = emptyMap()
     ): Pair<ShortArray, SynthesisMetrics> {
-        val g2p = PersianG2P.convert(text, customLexicon)
-        return synthesizer.synthesizeFull(g2p.tokens, config)
+        return neuralEngine.synthesizeFull(text, config, customLexicon)
+    }
+
+    suspend fun runBenchmark(
+        config: SynthesisConfig,
+        sentences: List<String>,
+        customLexicon: Map<String, String> = emptyMap()
+    ): Pair<List<SynthesisMetrics>, Int> {
+        val list = mutableListOf<SynthesisMetrics>()
+        var lastRate = config.voice.sampleRate
+        for (s in sentences) {
+            val (_, metrics) = neuralEngine.synthesizeFull(s, config, customLexicon)
+            list.add(metrics)
+            lastRate = metrics.sampleRate
+        }
+        return list to lastRate
     }
 
     fun stop() {
@@ -204,8 +249,10 @@ class LowLatencyAudioPlayer {
         playbackJob?.cancel()
         playbackJob = null
         releaseActiveTrack()
-        if (_state.value.playbackState == PlaybackState.SPEAKING ||
-            _state.value.playbackState == PlaybackState.SYNTHESIZING
+        val current = _state.value.playbackState
+        if (current == PlaybackState.SPEAKING ||
+            current == PlaybackState.SYNTHESIZING ||
+            current == PlaybackState.PREPARING
         ) {
             _state.value = _state.value.copy(
                 playbackState = PlaybackState.STOPPED,
@@ -218,16 +265,27 @@ class LowLatencyAudioPlayer {
 
     fun release() {
         stop()
+        scope.launch {
+            neuralEngine.release()
+        }
     }
 
-    private fun buildLowLatencyTrack(sampleRate: Int, lowLatency: Boolean): AudioTrack {
+    private fun buildLowLatencyTrack(
+        sampleRate: Int,
+        lowLatency: Boolean,
+        pitchMultiplier: Float
+    ): AudioTrack {
         val minBufBytes = AudioTrack.getMinBufferSize(
             sampleRate,
             AudioFormat.CHANNEL_OUT_MONO,
             AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(1024)
 
-        val bufferSize = if (lowLatency) minBufBytes else minBufBytes * 2
+        val bufferSize = if (lowLatency) {
+            (minBufBytes * 2).coerceAtLeast(4096)
+        } else {
+            (minBufBytes * 3).coerceAtLeast(8192)
+        }
 
         val attributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -246,10 +304,33 @@ class LowLatencyAudioPlayer {
             .setBufferSizeInBytes(bufferSize)
             .setTransferMode(AudioTrack.MODE_STREAM)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && lowLatency) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && lowLatency && abs(pitchMultiplier - 1.0f) <= 0.03f) {
             builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
         }
-        return builder.build()
+        var track = builder.build()
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            Log.w("AvazAudioPlayer", "Low-latency AudioTrack failed to initialize; retrying standard mode")
+            try { track.release() } catch (_: Exception) {}
+            track = AudioTrack.Builder()
+                .setAudioAttributes(attributes)
+                .setAudioFormat(format)
+                .setBufferSizeInBytes((minBufBytes * 4).coerceAtLeast(8192))
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+        }
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            throw IllegalStateException("AudioTrack failed to initialize for ${sampleRate}Hz playback")
+        }
+        if (abs(pitchMultiplier - 1.0f) > 0.03f) {
+            try {
+                track.playbackParams = PlaybackParams()
+                    .setSpeed(1.0f)
+                    .setPitch(pitchMultiplier.coerceIn(0.75f, 1.35f))
+            } catch (_: Exception) {
+                // Keep natural model pitch if device AudioTrack rejects PlaybackParams
+            }
+        }
+        return track
     }
 
     private fun releaseActiveTrack() {

@@ -77,7 +77,7 @@ fun AvazHeroHeader(
     val statusColor by animateColorAsState(
         targetValue = when (playbackState) {
             PlaybackState.SPEAKING -> MaterialTheme.colorScheme.secondary
-            PlaybackState.SYNTHESIZING -> MaterialTheme.colorScheme.tertiary
+            PlaybackState.PREPARING, PlaybackState.SYNTHESIZING -> MaterialTheme.colorScheme.tertiary
             PlaybackState.ERROR -> MaterialTheme.colorScheme.error
             else -> offlineColor
         },
@@ -85,6 +85,7 @@ fun AvazHeroHeader(
     )
     val statusText = when (playbackState) {
         PlaybackState.IDLE -> stringResource(R.string.status_ready)
+        PlaybackState.PREPARING -> stringResource(R.string.status_preparing)
         PlaybackState.SYNTHESIZING -> stringResource(R.string.status_synthesizing)
         PlaybackState.SPEAKING -> stringResource(R.string.status_speaking)
         PlaybackState.STOPPED -> stringResource(R.string.status_stopped)
@@ -220,7 +221,8 @@ fun LiveWaveformVisualizer(
     modifier: Modifier = Modifier
 ) {
     val isActive = audioState.playbackState == PlaybackState.SPEAKING ||
-        audioState.playbackState == PlaybackState.SYNTHESIZING
+        audioState.playbackState == PlaybackState.SYNTHESIZING ||
+        audioState.playbackState == PlaybackState.PREPARING
 
     val idlePulse = rememberInfiniteTransition(label = "idlePulse")
     val shimmer by idlePulse.animateFloat(

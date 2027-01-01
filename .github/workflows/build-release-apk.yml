@@ -184,8 +184,9 @@ jobs:
           body: |
             ## Avaz TTS (آواز) — Offline Persian Text-to-Speech Engine
 
-            - **Application ID:** `com.avaztts.hufez`
-            - **Offline Architecture:** 100% local Persian formant synthesis (zero `INTERNET` permission)
+            - **Application ID:** `com.avatts.hufez`
+            - **Supported ABIs:** `arm64-v8a`, `armeabi-v7a` (32-bit ARM), `x86` (32-bit x86), `x86_64`
+            - **Offline Architecture:** 100% local Persian neural TTS (zero `INTERNET` permission)
             - **Signing Mode:** `${{ steps.signing.outputs.has_release_key == 'true' && 'Signed Release APK' || 'Signed Debug APK (add KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD secrets for release signing)' }}`
 
             See `docs/app_specifications.txt` for full technical specifications.

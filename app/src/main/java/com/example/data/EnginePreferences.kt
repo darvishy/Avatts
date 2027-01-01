@@ -26,17 +26,19 @@ class EnginePreferences(private val context: Context) {
         val PAUSE_SCALE = floatPreferencesKey("pause_scale")
         val SAMPLE_RATE = intPreferencesKey("sample_rate")
         val LOW_LATENCY = booleanPreferencesKey("low_latency")
+        val NATURAL_ENHANCEMENT = booleanPreferencesKey("natural_enhancement")
     }
 
     val configFlow: Flow<SynthesisConfig> = context.avazDataStore.data.map { prefs ->
         SynthesisConfig(
-            voice = PersianVoices.byId(prefs[Keys.VOICE_ID] ?: PersianVoices.DARA.id),
+            voice = PersianVoices.byId(prefs[Keys.VOICE_ID] ?: PersianVoices.DEFAULT.id),
             speed = prefs[Keys.SPEED] ?: 1.0f,
             pitchMultiplier = prefs[Keys.PITCH] ?: 1.0f,
             intonationDepth = prefs[Keys.INTONATION] ?: 1.0f,
             pauseScale = prefs[Keys.PAUSE_SCALE] ?: 1.0f,
             sampleRate = prefs[Keys.SAMPLE_RATE] ?: 22050,
-            lowLatencyMode = prefs[Keys.LOW_LATENCY] ?: true
+            lowLatencyMode = prefs[Keys.LOW_LATENCY] ?: true,
+            naturalEnhancement = prefs[Keys.NATURAL_ENHANCEMENT] ?: true
         )
     }
 
@@ -49,6 +51,7 @@ class EnginePreferences(private val context: Context) {
             prefs[Keys.PAUSE_SCALE] = config.pauseScale
             prefs[Keys.SAMPLE_RATE] = config.sampleRate
             prefs[Keys.LOW_LATENCY] = config.lowLatencyMode
+            prefs[Keys.NATURAL_ENHANCEMENT] = config.naturalEnhancement
         }
     }
 }

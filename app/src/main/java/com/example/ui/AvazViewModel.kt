@@ -10,7 +10,6 @@ import com.example.data.LexiconEntity
 import com.example.data.PhraseEntity
 import com.example.engine.dsp.AudioEngineState
 import com.example.engine.dsp.LowLatencyAudioPlayer
-import com.example.engine.dsp.PersianFormantSynthesizer
 import com.example.engine.dsp.PlaybackState
 import com.example.engine.dsp.SynthesisConfig
 import com.example.engine.dsp.VoiceProfile
@@ -18,6 +17,7 @@ import com.example.engine.dsp.WavExporter
 import com.example.engine.persian.G2PResult
 import com.example.engine.persian.PersianG2P
 import com.example.engine.persian.PersianLexicon
+import com.example.engine.persian.PersianNeuralPreprocessor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -127,12 +127,23 @@ class AvazViewModel(
             PersianG2P.convert(_inputText.value)
         )
 
+    val preparedPreview: StateFlow<String> = combine(_inputText, lexiconMap, config) { text, custom, cfg ->
+        PersianNeuralPreprocessor.prepare(text, custom, cfg.naturalEnhancement)
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            PersianNeuralPreprocessor.prepare(_inputText.value)
+        )
+
     val builtInLexiconSize: Int = PersianLexicon.size
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             repository.seedIfEmpty()
         }
+        audioPlayer.prewarm()
     }
 
     fun selectTab(tab: AvazTab) {
@@ -191,7 +202,10 @@ class AvazViewModel(
 
     fun toggleSpeakOrStop() {
         val state = audioState.value.playbackState
-        if (state == PlaybackState.SPEAKING || state == PlaybackState.SYNTHESIZING) {
+        if (state == PlaybackState.SPEAKING ||
+            state == PlaybackState.SYNTHESIZING ||
+            state == PlaybackState.PREPARING
+        ) {
             audioPlayer.stop()
         } else {
             speakCurrent()
@@ -245,6 +259,7 @@ class AvazViewModel(
     fun updatePauseScale(pauseScale: Float) = persistConfig(config.value.copy(pauseScale = pauseScale))
     fun updateSampleRate(sampleRate: Int) = persistConfig(config.value.copy(sampleRate = sampleRate))
     fun updateLowLatency(enabled: Boolean) = persistConfig(config.value.copy(lowLatencyMode = enabled))
+    fun updateNaturalEnhancement(enabled: Boolean) = persistConfig(config.value.copy(naturalEnhancement = enabled))
 
     private fun persistConfig(updated: SynthesisConfig) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -284,8 +299,9 @@ class AvazViewModel(
         viewModelScope.launch {
             try {
                 val uri = withContext(Dispatchers.Default) {
-                    val (samples, _) = audioPlayer.synthesizeForExport(text, cfg, custom)
-                    WavExporter.exportToCacheUri(context, samples, cfg.sampleRate)
+                    val (samples, metrics) = audioPlayer.synthesizeForExport(text, cfg, custom)
+                    val rate = metrics.sampleRate.takeIf { it > 0 } ?: cfg.voice.sampleRate
+                    WavExporter.exportToCacheUri(context, samples, rate)
                 }
                 _events.emit(UiEvent.ShareWav(uri, "avaz_persian.wav"))
             } catch (e: Exception) {
@@ -300,42 +316,46 @@ class AvazViewModel(
         val cfg = config.value
         val custom = lexiconMap.value
         viewModelScope.launch {
-            val result = withContext(Dispatchers.Default) {
-                val synth = PersianFormantSynthesizer()
-                val sentences = listOf(
-                    "سلام، به آواز خوش آمدید.",
-                    "امروز چهارشنبه، سال ۱۴۰۵ است.",
-                    "پردازش زبان فارسی با تأخیر پایین.",
-                    "بنی آدم اعضای یکدیگرند که در آفرینش ز یک گوهرند.",
-                    "آیا این موتور بدون اینترنت کار می‌کند؟"
-                )
-                var sumTtfa = 0L
-                var sumRtf = 0f
-                var sumPhonemes = 0
-                var sumAudio = 0L
-                for (s in sentences) {
-                    val g2p = PersianG2P.convert(s, custom)
-                    val (_, metrics) = synth.synthesizeFull(g2p.tokens, cfg)
-                    sumTtfa += metrics.ttfaMs
-                    sumRtf += metrics.realTimeFactor
-                    sumPhonemes += metrics.phonemeCount
-                    sumAudio += metrics.audioDurationMs
+            try {
+                val result = withContext(Dispatchers.Default) {
+                    val sentences = listOf(
+                        "سلام، به آواز خوش آمدید.",
+                        "امروز چهارشنبه، سال ۱۴۰۵ است.",
+                        "پردازش زبان فارسی با تأخیر پایین.",
+                        "بنی آدم اعضای یکدیگرند که در آفرینش ز یک گوهرند.",
+                        "آیا این موتور بدون اینترنت کار می‌کند؟"
+                    )
+                    val (metricsList, actualRate) = audioPlayer.runBenchmark(cfg, sentences, custom)
+                    var sumTtfa = 0L
+                    var sumRtf = 0f
+                    var sumPhonemes = 0
+                    var sumAudio = 0L
+                    sentences.forEachIndexed { idx, s ->
+                        val m = metricsList.getOrNull(idx) ?: return@forEachIndexed
+                        sumTtfa += m.ttfaMs
+                        sumRtf += m.realTimeFactor
+                        sumPhonemes += PersianG2P.convert(s, custom).tokens.size
+                        sumAudio += m.audioDurationMs
+                    }
+                    BenchmarkResult(
+                        avgTtfaMs = (sumTtfa / sentences.size).coerceAtLeast(1L),
+                        avgRtf = sumRtf / sentences.size,
+                        totalPhonemes = sumPhonemes,
+                        totalAudioMs = sumAudio,
+                        sampleRate = actualRate
+                    )
                 }
-                BenchmarkResult(
-                    avgTtfaMs = (sumTtfa / sentences.size).coerceAtLeast(1L),
-                    avgRtf = sumRtf / sentences.size,
-                    totalPhonemes = sumPhonemes,
-                    totalAudioMs = sumAudio,
-                    sampleRate = cfg.sampleRate
-                )
+                _benchmarkResult.value = result
+            } catch (e: Throwable) {
+                _events.emit(UiEvent.ShowMessage("Benchmark failed: ${e.message ?: "unknown"}"))
+            } finally {
+                _isBenchmarking.value = false
             }
-            _benchmarkResult.value = result
-            _isBenchmarking.value = false
         }
     }
 
     override fun onCleared() {
-        audioPlayer.release()
+        audioPlayer.stop()
         super.onCleared()
     }
 
