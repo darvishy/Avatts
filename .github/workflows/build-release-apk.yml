@@ -41,6 +41,7 @@ jobs:
       - name: Set up Android SDK & licenses
         shell: bash
         run: |
+          set -euo pipefail
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           if [ ! -d "$SDK_ROOT" ]; then
             SDK_ROOT="$HOME/android-sdk"
@@ -77,12 +78,21 @@ jobs:
           echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
 
           mkdir -p "${SDK_ROOT}/licenses"
-          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n" >> "${SDK_ROOT}/licenses/android-sdk-license"
-          printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" >> "${SDK_ROOT}/licenses/android-sdk-preview-license"
+          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n" > "${SDK_ROOT}/licenses/android-sdk-license"
+          printf "\n84831b9409646a918e30573bab4c9c91346d8abd\n" > "${SDK_ROOT}/licenses/android-sdk-preview-license"
 
-          yes | "$SDKMANAGER" --sdk_root="${SDK_ROOT}" --licenses >/dev/null 2>&1 || true
+          (yes || true) | "$SDKMANAGER" --sdk_root="${SDK_ROOT}" --licenses >/dev/null 2>&1 || true
+
+          echo "Installing Android SDK packages via $SDKMANAGER ..."
           "$SDKMANAGER" --sdk_root="${SDK_ROOT}" --install "platform-tools" "build-tools;37.0.0" "platforms;android-37.0" || \
+            "$SDKMANAGER" --sdk_root="${SDK_ROOT}" --channel=1 --install "platform-tools" "build-tools;37.0.0" "platforms;android-37.0" || \
+            "$SDKMANAGER" --sdk_root="${SDK_ROOT}" --channel=3 --install "platform-tools" "build-tools;37.0.0" "platforms;android-37.0" || \
             "$SDKMANAGER" --sdk_root="${SDK_ROOT}" --install "platform-tools" "build-tools;37.0.0" "platforms;android-37" || true
+
+          echo "Installed platforms:"
+          ls -la "${SDK_ROOT}/platforms" || true
+          echo "Installed build-tools:"
+          ls -la "${SDK_ROOT}/build-tools" || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -90,12 +100,13 @@ jobs:
       - name: Prepare environment, wrapper, and debug keystore
         shell: bash
         run: |
+          set -euo pipefail
           chmod +x ./gradlew || true
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi
           if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 --decode debug.keystore.base64 > debug.keystore
+            tr -d '[:space:]' < debug.keystore.base64 | base64 --decode > debug.keystore
             echo "Restored debug.keystore from debug.keystore.base64"
           fi
           if [ ! -s debug.keystore ]; then
@@ -105,15 +116,19 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
             echo "Generated fallback debug.keystore"
           fi
+          ls -la app/libs/ debug.keystore
 
       - name: Determine release version tag
         id: version
         shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
         run: |
+          set -euo pipefail
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF#refs/tags/}"
-          elif [ -n "${{ inputs.tag_name }}" ]; then
-            TAG="${{ inputs.tag_name }}"
+          elif [ -n "${INPUT_TAG}" ]; then
+            TAG="${INPUT_TAG}"
           else
             TAG="v1.0.0-${GITHUB_RUN_NUMBER}"
           fi
@@ -148,7 +163,8 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > "${GITHUB_WORKSPACE}/my-upload-key.jks"
+          set -euo pipefail
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "${GITHUB_WORKSPACE}/my-upload-key.jks"
           export KEYSTORE_PATH="${GITHUB_WORKSPACE}/my-upload-key.jks"
           ./gradlew :app:assembleRelease --no-daemon --stacktrace
           mkdir -p release-output
@@ -159,9 +175,11 @@ jobs:
         if: steps.signing.outputs.has_release_key != 'true'
         shell: bash
         run: |
+          set -euo pipefail
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
           mkdir -p release-output
           cp app/build/outputs/apk/debug/*.apk "release-output/AvazTTS-${{ steps.version.outputs.tag }}-debug.apk"
+          ls -lh release-output/
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
